@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自己紹介ルーレット</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Kosugi+Maru&display=swap');
+
+        body {
+            font-family: 'Kosugi+Maru', sans-serif;
+            background-color: #f0fdf4; /* 薄い緑色の背景 */
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(4, 1fr);
+            gap: 12px;
+            width: 95vw;
+            height: 95vh;
+            max-width: 850px;
+            max-height: 850px;
+            margin: auto;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        .item {
+            background-color: white;
+            border: 4px solid #e2e8f0;
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            font-size: 1.3rem;
+            font-weight: 800;
+            line-height: 1.4;
+            color: #334155;
+            padding: 10px;
+            box-shadow: 0 4px 0 #cbd5e1;
+            transition: all 0.1s ease;
+        }
+
+        .center-box {
+            grid-column: 2 / 4;
+            grid-row: 2 / 4;
+            background-color: #ffeb3b;
+            border: 6px solid #fbc02d;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: 2rem;
+            color: #d32f2f;
+            z-index: 10;
+            box-shadow: 0 6px 0 #f9a825;
+        }
+
+        .active {
+            border: 8px solid #f44336 !important;
+            transform: scale(1.05);
+            z-index: 5;
+            box-shadow: 0 0 25px rgba(244, 67, 54, 0.4);
+        }
+
+        .selected {
+            background-color: #fffde7;
+            border: 8px solid #f44336 !important;
+            transform: scale(1.05);
+            color: #b91c1c;
+        }
+
+        .pos-0 { grid-column: 1; grid-row: 1; }
+        .pos-1 { grid-column: 2; grid-row: 1; }
+        .pos-2 { grid-column: 3; grid-row: 1; }
+        .pos-3 { grid-column: 4; grid-row: 1; }
+        .pos-4 { grid-column: 4; grid-row: 2; }
+        .pos-5 { grid-column: 4; grid-row: 3; }
+        .pos-6 { grid-column: 4; grid-row: 4; }
+        .pos-7 { grid-column: 3; grid-row: 4; }
+        .pos-8 { grid-column: 2; grid-row: 4; }
+        .pos-9 { grid-column: 1; grid-row: 4; }
+        .pos-10 { grid-column: 1; grid-row: 3; }
+        .pos-11 { grid-column: 1; grid-row: 2; }
+
+        @media (max-width: 600px) {
+            .item { font-size: 1rem; border-radius: 12px; }
+            .center-box { font-size: 1.4rem; }
+        }
+    </style>
+</head>
+<body onclick="toggleRoulette()">
+
+    <div class="grid-container" id="grid">
+        <div id="box-0" class="item pos-0">好きな<br>食べ物</div>
+        <div id="box-1" class="item pos-1">好きな<br>動物</div>
+        <div id="box-2" class="item pos-2">得意な<br>こと</div>
+        <div id="box-3" class="item pos-3">好きな<br>遊び</div>
+        <div id="box-4" class="item pos-4">好きな<br>色</div>
+        <div id="box-5" class="item pos-5">昨日の<br>ごはん</div>
+        <div id="box-6" class="item pos-6">好きな<br>お菓子</div>
+        <div id="box-7" class="item pos-7">楽しい<br>こと</div>
+        <div id="box-8" class="item pos-8">好きな<br>季節</div>
+        <div id="box-9" class="item pos-9">行きたい<br>場所</div>
+        <div id="box-10" class="item pos-10">好きな<br>テレビ</div>
+        <div id="box-11" class="item pos-11">頑張る<br>こと</div>
+
+        <div class="center-box">
+            <span>なにに</span>
+            <span>なるかな？</span>
+            <div class="text-xs mt-2 font-normal text-gray-700">クリックしてね！</div>
+        </div>
+    </div>
+
+    <script>
+        let isSpinning = false;
+        let currentIndex = 0;
+        let timerId = null;
+        let speed = 100;
+        
+        // Web Audio APIの初期化
+        let audioCtx = null;
+        let melodyNoteIndex = 0;
+        const melodyScale = [523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 987.77, 1046.50]; // ドレミファソラシド
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        // メロディの1音を鳴らす
+        function playMelodyNote() {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.type = 'triangle'; // 少し柔らかい音
+            osc.frequency.setValueAtTime(melodyScale[melodyNoteIndex % melodyScale.length], audioCtx.currentTime);
+            
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+            
+            melodyNoteIndex++;
+        }
+
+        // 「ピンポン」チャイム音
+        function playPingPongSound() {
+            if (!audioCtx) return;
+            
+            const now = audioCtx.currentTime;
+            
+            // 「ピン」
+            const osc1 = audioCtx.createOscillator();
+            const gain1 = audioCtx.createGain();
+            osc1.type = 'sine';
+            osc1.frequency.setValueAtTime(880, now); // A5
+            gain1.gain.setValueAtTime(0.3, now);
+            gain1.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+            osc1.connect(gain1);
+            gain1.connect(audioCtx.destination);
+            osc1.start(now);
+            osc1.stop(now + 0.5);
+
+            // 「ポン」
+            const osc2 = audioCtx.createOscillator();
+            const gain2 = audioCtx.createGain();
+            osc2.type = 'sine';
+            osc2.frequency.setValueAtTime(698.46, now + 0.3); // F5
+            gain2.gain.setValueAtTime(0.3, now + 0.3);
+            gain2.gain.exponentialRampToValueAtTime(0.01, now + 0.8);
+            osc2.connect(gain2);
+            gain2.connect(audioCtx.destination);
+            osc2.start(now + 0.3);
+            osc2.stop(now + 0.8);
+        }
+
+        function moveFrame() {
+            document.getElementById(`box-${currentIndex}`).classList.remove('active');
+            currentIndex = (currentIndex + 1) % 12;
+            document.getElementById(`box-${currentIndex}`).classList.add('active');
+            
+            // 回転中にメロディの音を鳴らす
+            playMelodyNote();
+        }
+
+        function toggleRoulette() {
+            initAudio();
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            if (isSpinning) {
+                stopRoulette();
+            } else {
+                startRoulette();
+            }
+        }
+
+        function startRoulette() {
+            isSpinning = true;
+            melodyNoteIndex = 0; // メロディを最初から
+            const allItems = document.querySelectorAll('.item');
+            allItems.forEach(item => {
+                item.classList.remove('selected', 'active');
+            });
+            if (timerId) clearInterval(timerId);
+            timerId = setInterval(moveFrame, speed);
+        }
+
+        function stopRoulette() {
+            clearInterval(timerId);
+            isSpinning = false;
+            
+            const selectedBox = document.getElementById(`box-${currentIndex}`);
+            selectedBox.classList.add('selected');
+            
+            // ピンポン音を鳴らす
+            playPingPongSound();
+            
+            confettiEffect();
+        }
+
+        function confettiEffect() {
+            const colors = ['#ffebee', '#e3f2fd', '#f1f8e9', '#fff3e0'];
+            let count = 0;
+            const flash = setInterval(() => {
+                document.body.style.backgroundColor = colors[count % colors.length];
+                count++;
+                if (count > 6) {
+                    clearInterval(flash);
+                    document.body.style.backgroundColor = '#f0fdf4';
+                }
+            }, 100);
+        }
+
+        window.onload = () => {
+            document.getElementById(`box-0`).classList.add('active');
+        };
+    </script>
+</body>
+</html>
